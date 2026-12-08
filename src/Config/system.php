@@ -1,0 +1,83 @@
+<?php
+
+return [
+    [
+        'key' => 'sales.payment_methods.mercadopago_pix',
+        'name' => 'mercadopago_pix::app.admin.name',
+        'info' => 'mercadopago_pix::app.admin.info',
+        'sort' => 2,
+        'fields' => [
+            [
+                'name' => 'active',
+                'title' => 'admin::app.configuration.index.sales.payment-methods.status',
+                'type' => 'boolean',
+                'channel_based' => true,
+                'locale_based' => false,
+            ], [
+                'name' => 'title',
+                'title' => 'admin::app.configuration.index.sales.payment-methods.title',
+                'type' => 'text',
+                'depends' => 'active:1',
+                'validation' => 'required_if:active,1',
+                'channel_based' => true,
+                'locale_based' => true,
+            ], [
+                'name' => 'description',
+                'title' => 'admin::app.configuration.index.sales.payment-methods.description',
+                'type' => 'textarea',
+                'depends' => 'active:1',
+                'channel_based' => true,
+                'locale_based' => true,
+            ], [
+                'name' => 'access_token',
+                'title' => 'mercadopago_pix::app.admin.access-token',
+                'info' => 'mercadopago_pix::app.admin.access-token-info',
+                'type' => 'password',
+                'depends' => 'active:1',
+                'channel_based' => true,
+                'locale_based' => false,
+            ], [
+                'name' => 'sandbox',
+                'title' => 'mercadopago_pix::app.admin.sandbox',
+                'info' => 'mercadopago_pix::app.admin.sandbox-info',
+                'type' => 'boolean',
+                'depends' => 'active:1',
+                'channel_based' => true,
+                'locale_based' => false,
+            ], [
+                'name' => 'test_access_token',
+                'title' => 'mercadopago_pix::app.admin.test-access-token',
+                'info' => 'mercadopago_pix::app.admin.test-access-token-info',
+                'type' => 'password',
+                'depends' => 'active:1',
+                'channel_based' => true,
+                'locale_based' => false,
+            ], [
+                'name' => 'webhook_secret',
+                'title' => 'mercadopago_pix::app.admin.webhook-secret',
+                'info' => 'mercadopago_pix::app.admin.webhook-secret-info',
+                'type' => 'password',
+                'depends' => 'active:1',
+                'channel_based' => true,
+                'locale_based' => false,
+            ], [
+                'name' => 'expiration_minutes',
+                'title' => 'mercadopago_pix::app.admin.expiration',
+                'info' => 'mercadopago_pix::app.admin.expiration-info',
+                'type' => 'number',
+                'depends' => 'active:1',
+                'validation' => 'required_if:active,1|integer|min:30|max:43200',
+                'channel_based' => true,
+                'locale_based' => false,
+            ], [
+                'name' => 'sort',
+                'title' => 'admin::app.configuration.index.sales.payment-methods.sort-order',
+                'type' => 'number',
+                'depends' => 'active:1',
+                'validation' => 'required_if:active,1|integer|min:1',
+                'channel_based' => true,
+                'locale_based' => false,
+            ],
+        ],
+    ],
+];

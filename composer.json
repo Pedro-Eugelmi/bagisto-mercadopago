@@ -1,0 +1,26 @@
+{
+    "name": "pedro-eugelmi/bagisto-mercadopago-pix",
+    "description": "Mercado Pago Pix payments for Bagisto, confirmed server-side.",
+    "type": "library",
+    "keywords": ["bagisto", "mercadopago", "mercado-pago", "pix", "laravel", "payment"],
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "BagistoMercadoPagoPix\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "BagistoMercadoPagoPix\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "BagistoMercadoPagoPix\\Providers\\MercadoPagoPixServiceProvider"
+            ]
+        }
+    }
+}
