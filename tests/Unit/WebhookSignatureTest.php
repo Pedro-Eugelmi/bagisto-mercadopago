@@ -1,6 +1,6 @@
 <?php
 
-use BagistoMercadoPagoPix\Services\PixCheckout;
+use BagistoMercadoPagoPix\Services\CheckoutService;
 use BagistoMercadoPagoPix\Support\WebhookSignature;
 
 /**
@@ -60,7 +60,7 @@ it('refuses everything when no secret is given', function () {
 // ============================================================================
 
 it('writes minutes as an ISO 8601 duration', function (int $minutes, string $duration) {
-    expect(PixCheckout::isoDuration($minutes))->toBe($duration);
+    expect(CheckoutService::isoDuration($minutes))->toBe($duration);
 })->with([
     [30, 'PT30M'],
     [60, 'PT1H'],

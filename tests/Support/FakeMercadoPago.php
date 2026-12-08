@@ -20,14 +20,34 @@ class FakeMercadoPago
     public array $requests = [];
 
     /**
-     * Whether creating an order answers with a server error.
+     * HTTP status creating an order answers with, when not a success.
      */
-    public bool $failCreate = false;
+    public ?int $failCreate = null;
 
     /**
      * Whether reading an order answers with a server error.
      */
     public bool $failRead = false;
+
+    /**
+     * Whether canceling an order answers with a server error.
+     */
+    public bool $failCancel = false;
+
+    /**
+     * Whether refunding an order answers with a server error.
+     */
+    public bool $failRefund = false;
+
+    /**
+     * Status and detail a card order is created with: approved by default.
+     */
+    public array $cardOutcome = ['processed', 'accredited'];
+
+    /**
+     * Fields replaced in every order created, to play a Mercado Pago that answers with something else.
+     */
+    public array $createOverrides = [];
 
     /**
      * Route the HTTP client to this fake.
@@ -52,21 +72,30 @@ class FakeMercadoPago
 
         if ($request->method() === 'POST' && $path === '/v1/orders') {
             return $this->failCreate
-                ? Http::response(['message' => 'internal_error'], 500)
+                ? Http::response(['message' => 'rejected', 'errors' => [['code' => 'invalid_card_token']]], $this->failCreate)
                 : Http::response($this->create($request->data()), 201);
         }
 
-        if ($request->method() === 'GET' && str_starts_with($path, '/v1/orders/')) {
-            $order = $this->orders[rawurldecode(substr($path, strlen('/v1/orders/')))] ?? null;
-
-            return match (true) {
-                $this->failRead => Http::response(['message' => 'internal_error'], 500),
-                $order === null => Http::response(['message' => 'order_not_found'], 404),
-                default => Http::response($order),
-            };
+        if (! preg_match('#^/v1/orders/([^/]+)(?:/(cancel|refund))?$#', $path, $match)) {
+            return Http::response(['message' => 'unexpected'], 400);
         }
 
-        return Http::response(['message' => 'unexpected'], 400);
+        $id = rawurldecode($match[1]);
+
+        $action = $match[2] ?? null;
+
+        if (! isset($this->orders[$id])) {
+            return Http::response(['message' => 'order_not_found'], 404);
+        }
+
+        return match (true) {
+            $action === null && $this->failRead,
+            $action === 'cancel' && $this->failCancel,
+            $action === 'refund' && $this->failRefund => Http::response(['message' => 'internal_error'], 500),
+            $action === 'cancel' => Http::response($this->cancel($id)),
+            $action === 'refund' => Http::response($this->refund($id, $request->data())),
+            default => Http::response($this->orders[$id]),
+        };
     }
 
     /**
@@ -92,15 +121,16 @@ class FakeMercadoPago
     }
 
     /**
-     * Requests of a given method.
+     * Requests of a given method, optionally only those whose path ends with the given text.
      */
-    public function requestsOf(string $method): array
+    public function requestsOf(string $method, ?string $pathEnd = null): array
     {
-        return array_values(array_filter($this->requests, fn (Request $request) => $request->method() === $method));
+        return array_values(array_filter($this->requests, fn (Request $request) => $request->method() === $method
+            && ($pathEnd === null || str_ends_with(parse_url($request->url(), PHP_URL_PATH), $pathEnd))));
     }
 
     /**
-     * Create an order waiting for a Pix transfer.
+     * Create an order: Pix waits for a transfer, a card is decided at once.
      */
     protected function create(array $body): array
     {
@@ -108,29 +138,61 @@ class FakeMercadoPago
 
         $payment = $body['transactions']['payments'][0];
 
-        return $this->orders[$id] = [
+        $isPix = $payment['payment_method']['id'] === 'pix';
+
+        [$status, $detail] = $isPix ? ['action_required', 'waiting_transfer'] : $this->cardOutcome;
+
+        $method = $isPix ? [
+            'id' => 'pix',
+            'type' => 'bank_transfer',
+            'qr_code' => '00020126580014br.gov.bcb.pix0136'.Str::uuid().'5204000053039865802BR',
+            'qr_code_base64' => base64_encode('png-bytes'),
+            'ticket_url' => 'https://www.mercadopago.com.br/payments/123/ticket',
+        ] : [
+            'id' => $payment['payment_method']['id'],
+            'type' => $payment['payment_method']['type'],
+            'installments' => $payment['payment_method']['installments'],
+        ];
+
+        return $this->orders[$id] = array_replace_recursive([
             'id' => $id,
             'type' => 'online',
             'external_reference' => $body['external_reference'],
             'total_amount' => $body['total_amount'],
             'processing_mode' => 'automatic',
-            'status' => 'action_required',
-            'status_detail' => 'waiting_transfer',
+            'status' => $status,
+            'status_detail' => $detail,
             'transactions' => [
                 'payments' => [[
                     'id' => 'PAY'.strtoupper(Str::random(22)),
                     'amount' => $payment['amount'],
-                    'status' => 'action_required',
-                    'status_detail' => 'waiting_transfer',
-                    'payment_method' => [
-                        'id' => 'pix',
-                        'type' => 'bank_transfer',
-                        'qr_code' => '00020126580014br.gov.bcb.pix0136'.Str::uuid().'5204000053039865802BR',
-                        'qr_code_base64' => base64_encode('png-bytes'),
-                        'ticket_url' => 'https://www.mercadopago.com.br/payments/123/ticket',
-                    ],
+                    'status' => $status,
+                    'status_detail' => $detail,
+                    'payment_method' => $method,
                 ]],
             ],
-        ];
+        ], $this->createOverrides);
+    }
+
+    /**
+     * Cancel an unpaid order.
+     */
+    protected function cancel(string $id): array
+    {
+        $this->update($id, 'canceled', 'canceled');
+
+        return $this->orders[$id];
+    }
+
+    /**
+     * Refund an order, in full without transactions.
+     */
+    protected function refund(string $id, array $body): array
+    {
+        $partial = ! empty($body['transactions']);
+
+        $this->update($id, $partial ? 'processed' : 'refunded', $partial ? 'partially_refunded' : 'refunded');
+
+        return $this->orders[$id];
     }
 }

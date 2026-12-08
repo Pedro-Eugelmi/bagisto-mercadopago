@@ -1,5 +1,6 @@
 <?php
 
+use BagistoMercadoPagoPix\Payment\MercadoPagoCard;
 use BagistoMercadoPagoPix\Payment\MercadoPagoPix;
 use BagistoMercadoPagoPix\Tests\TestCase;
 
@@ -9,32 +10,48 @@ uses(TestCase::class);
 // Registration
 // ============================================================================
 
-it('registers the payment method and its settings', function () {
+it('registers both payment methods and the shared credentials', function () {
+    $keys = collect(config('core'))->pluck('key');
+
     expect(config('payment_methods.mercadopago_pix.class'))->toBe(MercadoPagoPix::class)
-        ->and(collect(config('core'))->pluck('key'))->toContain('sales.payment_methods.mercadopago_pix');
+        ->and(config('payment_methods.mercadopago_card.class'))->toBe(MercadoPagoCard::class)
+        ->and($keys)->toContain('sales.payment_methods.mercadopago')
+        ->and($keys)->toContain('sales.payment_methods.mercadopago_pix')
+        ->and($keys)->toContain('sales.payment_methods.mercadopago_card');
 });
 
-it('is switched off until the merchant turns it on', function () {
-    expect(config('payment_methods.mercadopago_pix.active'))->toBeFalse();
+it('keeps both methods switched off until the merchant turns them on', function () {
+    expect(config('payment_methods.mercadopago_pix.active'))->toBeFalse()
+        ->and(config('payment_methods.mercadopago_card.active'))->toBeFalse();
+});
+
+it('saves the secret fields as passwords so the admin never shows them', function () {
+    $section = collect(config('core'))->firstWhere('key', 'sales.payment_methods.mercadopago');
+
+    $fields = collect($section['fields'])->keyBy('name');
+
+    foreach (['access_token', 'test_access_token', 'webhook_secret'] as $secret) {
+        expect($fields[$secret]['type'])->toBe('password');
+    }
 });
 
 // ============================================================================
-// Availability
+// Pix Availability
 // ============================================================================
 
-it('is offered when active with a token for the current mode', function () {
+it('offers Pix when active with a token for the current mode', function () {
     $this->enablePix();
 
     expect(app(MercadoPagoPix::class)->isAvailable())->toBeTrue();
 });
 
-it('is not offered when switched off', function () {
+it('does not offer Pix when switched off', function () {
     $this->enablePix(['active' => 0]);
 
     expect(app(MercadoPagoPix::class)->isAvailable())->toBeFalse();
 });
 
-it('is not offered in test mode without a test token', function () {
+it('does not offer Pix in test mode without a test token', function () {
     $this->enablePix(['test_access_token' => '']);
 
     expect(app(MercadoPagoPix::class)->isAvailable())->toBeFalse();
@@ -46,7 +63,7 @@ it('uses the live token outside test mode', function () {
     $pix = app(MercadoPagoPix::class);
 
     expect($pix->isAvailable())->toBeTrue()
-        ->and($pix->accessToken())->toBe('APP_USR-live-token');
+        ->and($pix->settings()->accessToken())->toBe('APP_USR-live-token');
 });
 
 it('keeps the code lifetime within what Mercado Pago accepts', function (int $setting, int $minutes) {
@@ -57,4 +74,36 @@ it('keeps the code lifetime within what Mercado Pago accepts', function (int $se
     [5, 30],
     [90, 90],
     [999999, 43200],
+]);
+
+// ============================================================================
+// Card Availability
+// ============================================================================
+
+it('offers cards when active with a token and a public key', function () {
+    $this->enableCard();
+
+    expect(app(MercadoPagoCard::class)->isAvailable())->toBeTrue();
+});
+
+it('does not offer cards without the public key the card form needs', function () {
+    $this->enableCard(['test_public_key' => '']);
+
+    expect(app(MercadoPagoCard::class)->isAvailable())->toBeFalse();
+});
+
+it('does not offer cards without an access token', function () {
+    $this->enableCard(['test_access_token' => '']);
+
+    expect(app(MercadoPagoCard::class)->isAvailable())->toBeFalse();
+});
+
+it('keeps installments between one and twelve', function (mixed $setting, int $installments) {
+    $this->enableCard(['max_installments' => $setting]);
+
+    expect(app(MercadoPagoCard::class)->maxInstallments())->toBe($installments);
+})->with([
+    [0, 1],
+    [6, 6],
+    [99, 12],
 ]);

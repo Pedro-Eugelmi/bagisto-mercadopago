@@ -2,10 +2,11 @@
 
 namespace BagistoMercadoPagoPix\Services;
 
-use BagistoMercadoPagoPix\Models\PixPayment;
-use BagistoMercadoPagoPix\Payment\MercadoPagoPix;
-use BagistoMercadoPagoPix\Repositories\PixPaymentRepository;
+use BagistoMercadoPagoPix\Models\Charge;
+use BagistoMercadoPagoPix\Payment\MercadoPagoMethod;
+use BagistoMercadoPagoPix\Repositories\ChargeRepository;
 use BagistoMercadoPagoPix\Support\MercadoPagoClient;
+use BagistoMercadoPagoPix\Support\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Webkul\Sales\Contracts\Order as OrderContract;
@@ -28,102 +29,131 @@ class PaymentSettler
     public const REVERSED_STATUSES = ['refunded', 'charged_back'];
 
     /**
+     * Whether this service is canceling an order itself, so the cancel listeners stand aside.
+     */
+    protected bool $settling = false;
+
+    /**
      * Create a new service instance.
      */
     public function __construct(
-        protected PixPaymentRepository $pixPaymentRepository,
+        protected ChargeRepository $chargeRepository,
         protected OrderRepository $orderRepository,
         protected InvoiceRepository $invoiceRepository,
         protected OrderTransactionRepository $orderTransactionRepository,
         protected OrderCommentRepository $orderCommentRepository,
         protected MercadoPagoClient $client,
-        protected MercadoPagoPix $pix,
+        protected Settings $settings,
     ) {}
 
     /**
      * Read the charge from Mercado Pago and bring the order in line with it; nothing else ever marks an order paid.
      */
-    public function sync(PixPayment $payment): string
+    public function sync(Charge $charge): string
     {
-        if (! $payment->mp_order_id) {
+        if (! $charge->mp_order_id) {
             return 'not_created';
         }
 
-        $accessToken = $this->pix->accessToken($payment->channel_code, $payment->sandbox);
+        $accessToken = $this->settings->accessToken($charge->channel_code, $charge->sandbox);
 
         if (! $accessToken) {
             return 'no_credentials';
         }
 
-        return $this->apply($payment, $this->client->getOrder($payment->mp_order_id, $accessToken));
+        return $this->apply($charge, $this->client->getOrder($charge->mp_order_id, $accessToken));
     }
 
     /**
-     * Apply an order as Mercado Pago reported it, holding a lock so two notices never settle a charge twice.
+     * Apply an order exactly as Mercado Pago's API returned it to this server, holding a lock so it is settled once.
      */
-    protected function apply(PixPayment $payment, array $remote): string
+    public function apply(Charge $charge, array $remote): string
     {
-        return DB::transaction(function () use ($payment, $remote) {
-            $payment = $this->pixPaymentRepository->lockForUpdate($payment->id);
+        return DB::transaction(function () use ($charge, $remote) {
+            $charge = $this->chargeRepository->lockForUpdate($charge->id);
 
-            if (! $this->matches($payment, $remote)) {
-                Log::warning('Mercado Pago Pix: the order Mercado Pago returned does not match the charge.', [
-                    'charge' => $payment->id,
-                    'order_id' => $payment->order_id,
+            if (! $this->matches($charge, $remote)) {
+                Log::warning('Mercado Pago: the order Mercado Pago returned does not match the charge.', [
+                    'charge' => $charge->id,
+                    'order_id' => $charge->order_id,
                 ]);
 
-                $payment->update(['last_checked_at' => now()]);
+                $charge->update(['last_checked_at' => now()]);
 
                 return 'mismatch';
             }
 
             $status = (string) ($remote['status'] ?? '');
 
-            $payment->fill([
+            $charge->fill([
                 'status' => $status,
                 'status_detail' => $remote['status_detail'] ?? null,
                 'last_checked_at' => now(),
             ]);
 
             $outcome = match (true) {
-                $status === 'processed' => $this->settlePaid($payment),
-                in_array($status, self::CLOSED_STATUSES, true) => $this->settleClosed($payment),
-                in_array($status, self::REVERSED_STATUSES, true) => $this->noteReversal($payment, $status),
+                $status === 'processed' => $this->settlePaid($charge),
+                in_array($status, self::CLOSED_STATUSES, true) => $this->settleClosed($charge),
+                in_array($status, self::REVERSED_STATUSES, true) => $this->noteReversal($charge, $status),
                 default => 'pending',
             };
 
-            $payment->save();
+            $charge->save();
 
             return $outcome;
         });
     }
 
     /**
+     * Whether the listeners on order cancellation should stand aside.
+     */
+    public function isSettling(): bool
+    {
+        return $this->settling;
+    }
+
+    /**
+     * Add a note for the merchant, unless the same note is already on the order.
+     */
+    public function addComment(OrderContract $order, string $comment): void
+    {
+        if ($this->orderCommentRepository->findOneWhere(['order_id' => $order->id, 'comment' => $comment])) {
+            return;
+        }
+
+        $this->orderCommentRepository->create([
+            'order_id' => $order->id,
+            'comment' => $comment,
+            'customer_notified' => 0,
+        ]);
+    }
+
+    /**
      * Whether the remote order is this charge, for its full amount in reais.
      */
-    protected function matches(PixPayment $payment, array $remote): bool
+    protected function matches(Charge $charge, array $remote): bool
     {
-        $currency = $remote['currency'] ?? $remote['currency_id'] ?? MercadoPagoPix::CURRENCY;
+        $currency = $remote['currency'] ?? $remote['currency_id'] ?? MercadoPagoMethod::CURRENCY;
 
-        return strcasecmp((string) ($remote['id'] ?? ''), (string) $payment->mp_order_id) === 0
-            && ($remote['external_reference'] ?? null) === $payment->reference
+        return strcasecmp((string) ($remote['id'] ?? ''), (string) $charge->mp_order_id) === 0
+            && ($remote['external_reference'] ?? null) === $charge->reference
             && isset($remote['total_amount'])
-            && round((float) $remote['total_amount'], 2) === round((float) $payment->amount, 2)
-            && strtoupper((string) $currency) === MercadoPagoPix::CURRENCY;
+            && round((float) $remote['total_amount'], 2) === round((float) $charge->amount, 2)
+            && strtoupper((string) $currency) === MercadoPagoMethod::CURRENCY;
     }
 
     /**
      * Invoice the order the first time the money is confirmed.
      */
-    protected function settlePaid(PixPayment $payment): string
+    protected function settlePaid(Charge $charge): string
     {
-        if ($payment->isPaid()) {
+        if ($charge->isPaid()) {
             return 'already_paid';
         }
 
-        $payment->paid_at = now();
+        $charge->paid_at = now();
 
-        $order = $this->orderRepository->find($payment->order_id);
+        $order = $this->orderRepository->find($charge->order_id);
 
         if (! $order->canInvoice()) {
             $this->addComment($order, trans('mercadopago_pix::app.comments.paid-not-invoiced'));
@@ -134,54 +164,72 @@ class PaymentSettler
         $invoice = $this->invoiceRepository->create($this->invoiceData($order), null, Order::STATUS_PROCESSING);
 
         $this->orderTransactionRepository->create([
-            'transaction_id' => $payment->mp_payment_id ?: $payment->mp_order_id,
+            'transaction_id' => $charge->mp_payment_id ?: $charge->mp_order_id,
             'status' => 'processed',
-            'type' => 'pix',
-            'payment_method' => 'mercadopago_pix',
+            'type' => $charge->payment_type ?: $charge->method,
+            'payment_method' => $order->payment->method,
             'order_id' => $order->id,
             'invoice_id' => $invoice->id,
             'amount' => $order->base_grand_total,
             'data' => json_encode([
-                'mercadopago_order_id' => $payment->mp_order_id,
-                'mercadopago_payment_id' => $payment->mp_payment_id,
-                'sandbox' => $payment->sandbox,
+                'mercadopago_order_id' => $charge->mp_order_id,
+                'mercadopago_payment_id' => $charge->mp_payment_id,
+                'installments' => $charge->installments,
+                'sandbox' => $charge->sandbox,
             ]),
         ]);
 
-        $this->addComment($order, trans('mercadopago_pix::app.comments.paid', ['id' => $payment->mp_order_id]));
+        $this->addComment($order, trans('mercadopago_pix::app.comments.paid', ['id' => $charge->mp_order_id]));
 
         return 'paid';
     }
 
     /**
-     * Cancel an order still waiting for a Pix code that can no longer be paid.
+     * End an unpaid charge: an expired Pix cancels its order, a declined card leaves it open for another card.
      */
-    protected function settleClosed(PixPayment $payment): string
+    protected function settleClosed(Charge $charge): string
     {
-        $order = $this->orderRepository->find($payment->order_id);
+        if ($charge->isCard()) {
+            return 'declined';
+        }
+
+        $order = $this->orderRepository->find($charge->order_id);
 
         if (
-            $payment->isPaid()
+            $charge->isPaid()
             || $order->status !== Order::STATUS_PENDING_PAYMENT
         ) {
             return 'closed';
         }
 
-        $this->orderRepository->cancel($order->id);
+        $this->settling = true;
 
-        $this->addComment($order, trans('mercadopago_pix::app.comments.closed', ['status' => $payment->status]));
+        try {
+            $this->orderRepository->cancel($order->id);
+        } finally {
+            $this->settling = false;
+        }
+
+        $this->addComment($order, trans('mercadopago_pix::app.comments.closed', ['status' => $charge->status]));
 
         return 'canceled';
     }
 
     /**
-     * Tell the merchant the payment was taken back; the refund itself is recorded in the admin.
+     * Tell the merchant about money taken back outside the store; a refund made from the store is already recorded.
      */
-    protected function noteReversal(PixPayment $payment, string $status): string
+    protected function noteReversal(Charge $charge, string $status): string
     {
-        $order = $this->orderRepository->find($payment->order_id);
+        if (
+            $status === 'refunded'
+            && round((float) $charge->refunded_amount, 2) >= round((float) $charge->amount, 2)
+        ) {
+            return 'refund_recorded';
+        }
 
-        $this->addComment($order, trans('mercadopago_pix::app.comments.'.str_replace('_', '-', $status), ['id' => $payment->mp_order_id]));
+        $order = $this->orderRepository->find($charge->order_id);
+
+        $this->addComment($order, trans('mercadopago_pix::app.comments.'.str_replace('_', '-', $status), ['id' => $charge->mp_order_id]));
 
         return $status;
     }
@@ -198,21 +246,5 @@ class PaymentSettler
         }
 
         return $data;
-    }
-
-    /**
-     * Add a note for the merchant, unless the same note is already on the order.
-     */
-    protected function addComment(OrderContract $order, string $comment): void
-    {
-        if ($this->orderCommentRepository->findOneWhere(['order_id' => $order->id, 'comment' => $comment])) {
-            return;
-        }
-
-        $this->orderCommentRepository->create([
-            'order_id' => $order->id,
-            'comment' => $comment,
-            'customer_notified' => 0,
-        ]);
     }
 }

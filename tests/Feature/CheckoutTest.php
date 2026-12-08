@@ -24,7 +24,7 @@ it('places the order as pending payment and asks Mercado Pago for a Pix code of 
 
     $charge = onlyCharge();
 
-    $response->assertRedirect(route('mercadopago_pix.show', $charge->view_token));
+    $response->assertRedirect(route('mercadopago.show', $charge->view_token));
 
     expect($order->status)->toBe(Order::STATUS_PENDING_PAYMENT)
         ->and($order->invoices)->toHaveCount(0)
@@ -63,7 +63,7 @@ it('shows the Pix code without changing the order', function () {
 
     $charge = onlyCharge();
 
-    get(route('mercadopago_pix.show', $charge->view_token))
+    get(route('mercadopago.show', $charge->view_token))
         ->assertOk()
         ->assertSee($charge->qr_code)
         ->assertSee('data-state="pending"', false);
@@ -73,9 +73,9 @@ it('shows the Pix code without changing the order', function () {
 });
 
 it('answers an unknown payment page with not found', function () {
-    get(route('mercadopago_pix.show', 'not-a-token'))->assertNotFound();
+    get(route('mercadopago.show', 'not-a-token'))->assertNotFound();
 
-    get(route('mercadopago_pix.status', 'not-a-token'))->assertNotFound();
+    get(route('mercadopago.status', 'not-a-token'))->assertNotFound();
 });
 
 it('sends the customer back to the same code instead of creating a second order', function () {
@@ -88,7 +88,7 @@ it('sends the customer back to the same code instead of creating a second order'
     $charge = onlyCharge();
 
     $this->get(route('mercadopago_pix.redirect'))
-        ->assertRedirect(route('mercadopago_pix.show', $charge->view_token));
+        ->assertRedirect(route('mercadopago.show', $charge->view_token));
 
     expect(Order::query()->where('cart_id', $this->cart->id)->count())->toBe(1)
         ->and($mercadoPago->requestsOf('POST'))->toHaveCount(1);
@@ -103,7 +103,7 @@ it('cancels the order and keeps the cart when Mercado Pago fails', function () {
 
     $mercadoPago = $this->fakeMercadoPago();
 
-    $mercadoPago->failCreate = true;
+    $mercadoPago->failCreate = 500;
 
     placePixOrder()
         ->assertRedirect(route('shop.checkout.cart.index'))
@@ -121,11 +121,11 @@ it('lets the customer try again after a failed attempt', function () {
 
     $mercadoPago = $this->fakeMercadoPago();
 
-    $mercadoPago->failCreate = true;
+    $mercadoPago->failCreate = 500;
 
     placePixOrder();
 
-    $mercadoPago->failCreate = false;
+    $mercadoPago->failCreate = null;
 
     $this->get(route('mercadopago_pix.redirect'))->assertRedirect();
 

@@ -2,8 +2,12 @@
 
 namespace BagistoMercadoPagoPix\Providers;
 
-use BagistoMercadoPagoPix\Console\SyncPixPayments;
+use BagistoMercadoPagoPix\Console\SyncCharges;
+use BagistoMercadoPagoPix\Listeners\OrderCancellation;
+use BagistoMercadoPagoPix\Listeners\RefundToMercadoPago;
+use BagistoMercadoPagoPix\Services\PaymentSettler;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class MercadoPagoPixServiceProvider extends ServiceProvider
@@ -16,6 +20,8 @@ class MercadoPagoPixServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(dirname(__DIR__).'/Config/payment-methods.php', 'payment_methods');
 
         $this->mergeConfigFrom(dirname(__DIR__).'/Config/system.php', 'core');
+
+        $this->app->singleton(PaymentSettler::class);
     }
 
     /**
@@ -31,12 +37,18 @@ class MercadoPagoPixServiceProvider extends ServiceProvider
 
         $this->loadViewsFrom(dirname(__DIR__).'/Resources/views', 'mercadopago_pix');
 
+        Event::listen('sales.order.cancel.before', [OrderCancellation::class, 'before']);
+
+        Event::listen('sales.order.cancel.after', [OrderCancellation::class, 'after']);
+
+        Event::listen('sales.refund.save.after', [RefundToMercadoPago::class, 'handle']);
+
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncPixPayments::class]);
+            $this->commands([SyncCharges::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
-            $schedule->command('mercadopago-pix:sync')->everyFiveMinutes()->withoutOverlapping();
+            $schedule->command('mercadopago:sync')->everyFiveMinutes()->withoutOverlapping();
         });
     }
 }

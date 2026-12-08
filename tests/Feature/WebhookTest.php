@@ -7,20 +7,6 @@ use Webkul\Sales\Models\OrderTransaction;
 
 uses(TestCase::class);
 
-/**
- * Place a Pix order and return the fake holding its Mercado Pago order.
- */
-function pendingPixOrder(): array
-{
-    test()->enablePix();
-
-    $mercadoPago = test()->fakeMercadoPago();
-
-    placePixOrder();
-
-    return [$mercadoPago, onlyCharge()];
-}
-
 // ============================================================================
 // Payment Confirmed
 // ============================================================================

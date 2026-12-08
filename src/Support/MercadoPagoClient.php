@@ -36,6 +36,34 @@ class MercadoPagoClient
     }
 
     /**
+     * Cancel an order that has not been paid.
+     */
+    public function cancelOrder(string $orderId, string $accessToken, string $idempotencyKey): array
+    {
+        return $this->request($accessToken)
+            ->withHeaders(['X-Idempotency-Key' => $idempotencyKey])
+            ->send('POST', '/v1/orders/'.rawurlencode($orderId).'/cancel')
+            ->throw()
+            ->json() ?? [];
+    }
+
+    /**
+     * Refund an order: all of it without transactions, or the amounts given per transaction.
+     */
+    public function refundOrder(string $orderId, array $transactions, string $accessToken, string $idempotencyKey): array
+    {
+        $request = $this->request($accessToken)->withHeaders(['X-Idempotency-Key' => $idempotencyKey]);
+
+        $url = '/v1/orders/'.rawurlencode($orderId).'/refund';
+
+        $response = $transactions
+            ? $request->post($url, ['transactions' => $transactions])
+            : $request->send('POST', $url);
+
+        return $response->throw()->json() ?? [];
+    }
+
+    /**
      * A request authenticated with the given token.
      */
     protected function request(string $accessToken): PendingRequest

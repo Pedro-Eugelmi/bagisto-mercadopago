@@ -11,7 +11,7 @@
         class="container mt-8 px-15 max-lg:px-8"
         id="mercadopago-pix"
         data-state="{{ $state }}"
-        data-status-url="{{ route('mercadopago_pix.status', $payment->view_token) }}"
+        data-status-url="{{ route('mercadopago.status', $charge->view_token) }}"
         v-pre
     >
         <div class="mx-auto grid max-w-xl justify-items-center gap-5 rounded-2xl border border-zinc-200 p-8 text-center max-md:p-5">
@@ -20,7 +20,7 @@
             <p class="text-zinc-500">
                 @lang('mercadopago_pix::app.shop.order', ['id' => $order->increment_id])
                 &middot;
-                @lang('mercadopago_pix::app.shop.amount'): {{ core()->formatBasePrice($payment->amount) }}
+                @lang('mercadopago_pix::app.shop.amount'): {{ core()->formatBasePrice($charge->amount) }}
             </p>
 
             @if ($state === 'paid')
@@ -30,15 +30,15 @@
             @else
                 <p>@lang('mercadopago_pix::app.shop.scan')</p>
 
-                @if ($payment->qr_code_base64)
+                @if ($charge->qr_code_base64)
                     <img
                         class="h-64 w-64"
-                        src="data:image/png;base64,{{ $payment->qr_code_base64 }}"
+                        src="data:image/png;base64,{{ $charge->qr_code_base64 }}"
                         alt="QR code Pix"
                     >
                 @endif
 
-                @if ($payment->qr_code)
+                @if ($charge->qr_code)
                     <p class="text-sm text-zinc-500">@lang('mercadopago_pix::app.shop.copy-paste')</p>
 
                     <textarea
@@ -46,7 +46,7 @@
                         rows="4"
                         readonly
                         data-pix-code
-                    >{{ $payment->qr_code }}</textarea>
+                    >{{ $charge->qr_code }}</textarea>
 
                     <button
                         type="button"
@@ -58,19 +58,27 @@
                     </button>
                 @endif
 
-                @if ($payment->ticket_url)
-                    <a class="text-blue-700 underline" href="{{ $payment->ticket_url }}" target="_blank" rel="noopener">
+                @if ($charge->ticket_url)
+                    <a class="text-blue-700 underline" href="{{ $charge->ticket_url }}" target="_blank" rel="noopener">
                         @lang('mercadopago_pix::app.shop.ticket')
                     </a>
                 @endif
 
-                @if ($payment->expires_at)
+                @if ($charge->expires_at)
                     <p class="text-sm text-zinc-500">
-                        @lang('mercadopago_pix::app.shop.expires', ['date' => $payment->expires_at->timezone(config('app.timezone'))->format('d/m/Y H:i')])
+                        @lang('mercadopago_pix::app.shop.expires', ['date' => $charge->expires_at->timezone(config('app.timezone'))->format('d/m/Y H:i')])
                     </p>
                 @endif
 
                 <p class="text-sm text-zinc-500" role="status">@lang('mercadopago_pix::app.shop.waiting')</p>
+
+                <form method="POST" action="{{ route('mercadopago.abandon', $charge->view_token) }}">
+                    @csrf
+
+                    <button type="submit" class="text-sm text-zinc-500 underline">
+                        @lang('mercadopago_pix::app.shop.abandon')
+                    </button>
+                </form>
             @endif
 
             <div class="flex flex-wrap justify-center gap-4">

@@ -1,21 +1,27 @@
 <?php
 
-use BagistoMercadoPagoPix\Http\Controllers\PixController;
+use BagistoMercadoPagoPix\Http\Controllers\CheckoutController;
 use BagistoMercadoPagoPix\Http\Controllers\WebhookController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('mercadopago-pix')->group(function () {
-    Route::middleware(['web', 'shop'])->controller(PixController::class)->group(function () {
-        Route::get('redirect', 'redirect')->name('mercadopago_pix.redirect');
+Route::prefix('mercadopago')->group(function () {
+    Route::middleware(['web', 'shop'])->controller(CheckoutController::class)->group(function () {
+        Route::get('pix/start', 'startPix')->name('mercadopago_pix.redirect');
 
-        Route::get('pay/{token}', 'show')->name('mercadopago_pix.show');
+        Route::get('card/start', 'startCard')->name('mercadopago_card.redirect');
+
+        Route::get('pay/{token}', 'show')->name('mercadopago.show');
     });
 
-    Route::get('pay/{token}/status', [PixController::class, 'status'])
-        ->middleware(['web', 'throttle:30,1'])
-        ->name('mercadopago_pix.status');
+    Route::middleware('web')->controller(CheckoutController::class)->group(function () {
+        Route::get('pay/{token}/status', 'status')->middleware('throttle:30,1')->name('mercadopago.status');
+
+        Route::post('pay/{token}/card', 'payWithCard')->middleware('throttle:10,1')->name('mercadopago.card');
+
+        Route::post('pay/{token}/abandon', 'abandon')->middleware('throttle:10,1')->name('mercadopago.abandon');
+    });
 
     Route::post('webhook', WebhookController::class)
         ->middleware('throttle:120,1')
-        ->name('mercadopago_pix.webhook');
+        ->name('mercadopago.webhook');
 });

@@ -2,9 +2,9 @@
 
 namespace BagistoMercadoPagoPix\Http\Controllers;
 
-use BagistoMercadoPagoPix\Payment\MercadoPagoPix;
-use BagistoMercadoPagoPix\Repositories\PixPaymentRepository;
+use BagistoMercadoPagoPix\Repositories\ChargeRepository;
 use BagistoMercadoPagoPix\Services\PaymentSettler;
+use BagistoMercadoPagoPix\Support\Settings;
 use BagistoMercadoPagoPix\Support\WebhookSignature;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,9 +18,9 @@ class WebhookController extends Controller
      * Create a new controller instance.
      */
     public function __construct(
-        protected PixPaymentRepository $pixPaymentRepository,
+        protected ChargeRepository $chargeRepository,
         protected PaymentSettler $settler,
-        protected MercadoPagoPix $pix,
+        protected Settings $settings,
     ) {}
 
     /**
@@ -39,16 +39,16 @@ class WebhookController extends Controller
             return response()->json(['status' => 'ignored']);
         }
 
-        $payment = $this->pixPaymentRepository->findByMercadoPagoOrderId((string) $dataId);
+        $charge = $this->chargeRepository->findByMercadoPagoOrderId((string) $dataId);
 
-        if (! $payment) {
+        if (! $charge) {
             return response()->json(['status' => 'ignored']);
         }
 
-        $secret = $this->pix->webhookSecret($payment->channel_code);
+        $secret = $this->settings->webhookSecret($charge->channel_code);
 
         if (! $secret) {
-            Log::warning('Mercado Pago Pix: no webhook secret is set, so notices are not authenticated.');
+            Log::warning('Mercado Pago: no webhook secret is set, so notices are not authenticated.');
         } elseif (! WebhookSignature::isValid(
             $request->header('x-signature'),
             $request->header('x-request-id'),
@@ -59,7 +59,7 @@ class WebhookController extends Controller
         }
 
         try {
-            $outcome = $this->settler->sync($payment);
+            $outcome = $this->settler->sync($charge);
         } catch (Throwable $e) {
             report($e);
 
