@@ -1,6 +1,6 @@
-# Bagisto Mercado Pago Pix
+# Bagisto Mercado Pago: Pix and Cards
 
-An unofficial Mercado Pago module for Bagisto 2.5, built for Brazilian stores: **Pix**, and **credit and debit cards**.
+An unofficial Mercado Pago module for Bagisto 2.5, built for Brazilian stores: **Pix**, and **credit and debit cards**. The repository and package keep the name `bagisto-mercadopago-pix`, from when the module only did Pix.
 
 An order is marked as paid only after the store's server confirms the payment with Mercado Pago, never because the customer's browser says so.
 
@@ -111,8 +111,21 @@ They cover, among others:
 - Cards: approved, declined then retried with new keys, rejected, Mercado Pago failing, held for review then approved, an amount sent by the browser being ignored, raw card data never forwarded, installments and card types outside the settings refused without calling Mercado Pago, a paid order never charged twice, abandoned orders canceled, the access token never on the page.
 - Admin: canceling cancels at Mercado Pago, a paid order is invoiced instead of canceled, cancellation refused when Mercado Pago is unreachable, full and partial refunds, a refund Mercado Pago refuses leaves no refund in the store, a refund larger than the payment refused.
 
+Not tested yet: Mercado Pago's real sandbox, the card form in a real browser (its JavaScript has never run), real e-mail delivery. No outside security review has been done.
+
+## Known risks
+
+The way an order is marked paid has no known weakness: a forged notice, an amount changed in the browser or a repeated request does not mark an order paid. These risks remain:
+
+- **Test mode left on in a live store.** Anyone can pay with Mercado Pago's public test cards, and the store would invoice the order. Nothing blocks this yet. Never leave test mode on in a live store.
+- **Stolen cards.** As in any card store, an approved stolen card can be disputed later and the store loses the money and the goods; the module only adds a note to the order. The module does not yet send Mercado Pago's device fingerprint, which its fraud check uses, and does not limit the card attempts on one order (only 10 attempts a minute per address), so the card page could be used to test stolen cards.
+- **A leaked access token.** Bagisto saves it in the database as plain text. Protect the database and its backups, give staff restricted roles, and generate a new token in Mercado Pago if it leaks.
+- **Staff refunds.** Anyone with refund permission can send money back. It always goes to the original payer, never to the staff member, but grant the permission only to people you trust.
+- **A Pix paid just after its order was canceled.** The money arrives on a canceled order; a note is added and the merchant refunds or ships it by hand.
+
 ## Not done yet
 
+- Blocking test mode in a live store, a limit on card attempts per order, and Mercado Pago's device fingerprint.
 - A test against Mercado Pago's real sandbox, which needs test credentials and a public HTTPS address.
 - Who pays installment interest depends on the Mercado Pago account's settings; check it in the sandbox before offering installments.
 - 3-D Secure challenges: a card that asks for one is treated as under review, and the order waits for Mercado Pago's notice.
