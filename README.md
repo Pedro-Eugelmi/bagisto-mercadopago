@@ -59,7 +59,7 @@ Not on Packagist yet. Add the repository to the store's `composer.json`:
 
 ```json
 "repositories": [
-    { "type": "vcs", "url": "https://github.com/Pedro-Eugelmi/bagisto-mercadopago-pix" }
+    { "type": "vcs", "url": "https://github.com/Pedro-Eugelmi/bagisto-mercadopago", "no-api": true }
 ]
 ```
 
@@ -75,20 +75,20 @@ The service provider is discovered automatically. No Bagisto file needs to chang
 
 ## Setup
 
-In the admin, open **Configuration → Sales → Payment Methods**. There are three sections.
-
-**Mercado Pago: credentials** (shared by Pix and cards)
+In the admin, open **Configuration → Sales → Payment Methods → Mercado Pago (Pix and cards)**. Everything is in this one section:
 
 | Field | What goes there |
 |---|---|
+| Status | Switches Mercado Pago on; off by default |
 | Test mode | Uses the test credentials; no real money moves |
 | Production public key and access token | Your Mercado Pago application's production credentials |
 | Test public key and access token | Its test credentials |
 | Webhook secret signature | From the Webhooks section of your Mercado Pago application |
+| Accept Pix | Then the name and description shown at checkout, and the code lifetime (30 minutes to 7 days, default 1 hour) |
+| Accept credit and debit cards | Then the name and description shown at checkout, the maximum installments (default single payment) and whether debit cards are taken. Cards also need the public key |
+| Sort order | Mercado Pago's place at checkout; Pix is listed first, cards right after |
 
-**Pix (Mercado Pago)**: status (off by default), title, description, and the Pix code lifetime (30 minutes to 7 days, default 1 hour).
-
-**Credit and debit card (Mercado Pago)**: status (off by default), title, description, maximum installments (default single payment) and whether debit cards are accepted. Cards also need the public key.
+At checkout Pix and cards still appear as two separate options.
 
 In your Mercado Pago application, set the webhook URL to `https://YOUR-STORE/mercadopago/webhook` and subscribe to the **Order** event.
 
