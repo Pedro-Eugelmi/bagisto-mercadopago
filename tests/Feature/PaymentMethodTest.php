@@ -43,6 +43,48 @@ it('saves the secret fields as passwords so the admin never shows them', functio
 });
 
 // ============================================================================
+// Checkout List
+// ============================================================================
+
+it('lists Pix and then cards at checkout, with their names and descriptions', function () {
+    $this->enablePix(['title' => 'Pix na hora', 'description' => 'Pague pelo app do banco']);
+
+    $this->enableCard(['title' => 'Cartão', 'sort' => 7]);
+
+    $methods = collect(app(Payment::class)->getPaymentMethods())->keyBy('method');
+
+    $codes = $methods->keys()->values();
+
+    expect($methods['mercadopago_pix'])->toMatchArray([
+        'method_title' => 'Pix na hora',
+        'description' => 'Pague pelo app do banco',
+        'sort' => 7.0,
+    ])
+        ->and($methods['mercadopago_card']['method_title'])->toBe('Cartão')
+        ->and($methods['mercadopago_card']['sort'])->toBe(7.5)
+        ->and($codes->search('mercadopago_pix'))->toBeLessThan($codes->search('mercadopago_card'));
+});
+
+it('lists the default names when the merchant keeps them', function () {
+    $this->enablePix();
+
+    $methods = collect(app(Payment::class)->getPaymentMethods())->keyBy('method');
+
+    expect($methods['mercadopago_pix']['method_title'])->toBe('Pix')
+        ->and($methods)->not->toHaveKey('mercadopago_card');
+});
+
+it('offers neither method while Mercado Pago itself is switched off', function () {
+    $this->enablePix(['mercadopago_active' => 0]);
+
+    $this->enableCard(['mercadopago_active' => 0]);
+
+    expect(app(MercadoPagoPix::class)->isAvailable())->toBeFalse()
+        ->and(app(MercadoPagoCard::class)->isAvailable())->toBeFalse()
+        ->and(collect(app(Payment::class)->getPaymentMethods())->pluck('method'))->not->toContain('mercadopago_pix');
+});
+
+// ============================================================================
 // Pix Availability
 // ============================================================================
 
