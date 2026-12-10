@@ -5,7 +5,7 @@ namespace BagistoMercadoPagoPix\Support;
 class Settings
 {
     /**
-     * Where the Mercado Pago credentials shared by Pix and cards are saved.
+     * The single section where every Mercado Pago setting is saved, for Pix and cards alike.
      */
     public const KEY = 'sales.payment_methods.mercadopago';
 

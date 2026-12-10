@@ -58,4 +58,12 @@ class MercadoPagoCard extends MercadoPagoMethod
     {
         return (bool) $this->setting('accept_debit', $channelCode);
     }
+
+    /**
+     * Cards are listed right after Pix.
+     */
+    protected function sortOffset(): float
+    {
+        return 0.5;
+    }
 }

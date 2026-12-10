@@ -3,6 +3,7 @@
 use BagistoMercadoPagoPix\Payment\MercadoPagoCard;
 use BagistoMercadoPagoPix\Payment\MercadoPagoPix;
 use BagistoMercadoPagoPix\Tests\TestCase;
+use Webkul\Payment\Payment;
 
 uses(TestCase::class);
 
@@ -10,19 +11,25 @@ uses(TestCase::class);
 // Registration
 // ============================================================================
 
-it('registers both payment methods and the shared credentials', function () {
+it('registers both payment methods under one Mercado Pago section', function () {
     $keys = collect(config('core'))->pluck('key');
 
     expect(config('payment_methods.mercadopago_pix.class'))->toBe(MercadoPagoPix::class)
         ->and(config('payment_methods.mercadopago_card.class'))->toBe(MercadoPagoCard::class)
         ->and($keys)->toContain('sales.payment_methods.mercadopago')
-        ->and($keys)->toContain('sales.payment_methods.mercadopago_pix')
-        ->and($keys)->toContain('sales.payment_methods.mercadopago_card');
+        ->and($keys)->not->toContain('sales.payment_methods.mercadopago_pix')
+        ->and($keys)->not->toContain('sales.payment_methods.mercadopago_card');
 });
 
-it('keeps both methods switched off until the merchant turns them on', function () {
-    expect(config('payment_methods.mercadopago_pix.active'))->toBeFalse()
-        ->and(config('payment_methods.mercadopago_card.active'))->toBeFalse();
+it('adds only payment methods Bagisto can load to the payment method list', function () {
+    foreach (config('payment_methods') as $code => $method) {
+        expect($method)->toHaveKey('class', message: $code.' has no class');
+    }
+});
+
+it('keeps everything switched off until the merchant turns it on', function () {
+    expect(app(MercadoPagoPix::class)->isAvailable())->toBeFalse()
+        ->and(app(MercadoPagoCard::class)->isAvailable())->toBeFalse();
 });
 
 it('saves the secret fields as passwords so the admin never shows them', function () {

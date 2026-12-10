@@ -15,9 +15,9 @@ abstract class TestCase extends BagistoTestCase
     use AdminTestBench, ProvidePaymentHelpers;
 
     /**
-     * Settings saved with the shared credentials rather than with a payment method.
+     * Settings shared by Pix and cards; any other setting a test names belongs to the method it enables.
      */
-    public const CREDENTIAL_FIELDS = ['sandbox', 'access_token', 'test_access_token', 'public_key', 'test_public_key', 'webhook_secret'];
+    public const SHARED_FIELDS = ['sort', 'sandbox', 'access_token', 'test_access_token', 'public_key', 'test_public_key', 'webhook_secret'];
 
     /**
      * Boot the Bagisto install the tests run in, with this module registered and its tables up to date.
@@ -45,19 +45,19 @@ abstract class TestCase extends BagistoTestCase
     }
 
     /**
-     * Turn Pix on in test mode with working credentials; overrides go to the credentials or to Pix by name.
+     * Turn Mercado Pago and Pix on in test mode with working credentials; overrides name a shared setting or a Pix one.
      */
     public function enablePix(array $overrides = []): void
     {
-        $this->saveSettings('mercadopago_pix', ['active' => 1, 'expiration_minutes' => 90], $overrides);
+        $this->saveSettings('pix', ['active' => 1, 'expiration_minutes' => 90], $overrides);
     }
 
     /**
-     * Turn cards on in test mode with working credentials; overrides go to the credentials or to cards by name.
+     * Turn Mercado Pago and cards on in test mode with working credentials; overrides name a shared setting or a card one.
      */
     public function enableCard(array $overrides = []): void
     {
-        $this->saveSettings('mercadopago_card', ['active' => 1, 'max_installments' => 6, 'accept_debit' => 1], $overrides);
+        $this->saveSettings('card', ['active' => 1, 'max_installments' => 6, 'accept_debit' => 1], $overrides);
     }
 
     /**
@@ -69,7 +69,7 @@ abstract class TestCase extends BagistoTestCase
     }
 
     /**
-     * Save the credentials and a method's settings, each override under the section it belongs to.
+     * Save the shared settings and a method's own ones in the single Mercado Pago section, Mercado Pago itself switched on.
      */
     protected function saveSettings(string $method, array $defaults, array $overrides): void
     {
@@ -80,14 +80,19 @@ abstract class TestCase extends BagistoTestCase
             'test_public_key' => 'TEST-public-key',
             'public_key' => 'APP_USR-public-key',
             'webhook_secret' => 'webhook-secret',
+            'mercadopago_active' => 1,
         ], $defaults, $overrides);
 
         $settings = [];
 
         foreach ($values as $field => $value) {
-            $section = in_array($field, self::CREDENTIAL_FIELDS, true) ? 'mercadopago' : $method;
+            $name = match (true) {
+                $field === 'mercadopago_active' => 'active',
+                in_array($field, self::SHARED_FIELDS, true) => $field,
+                default => $method.'_'.$field,
+            };
 
-            $settings['sales.payment_methods.'.$section.'.'.$field] = $value;
+            $settings['sales.payment_methods.mercadopago.'.$name] = $value;
         }
 
         $this->setConfig($settings);
