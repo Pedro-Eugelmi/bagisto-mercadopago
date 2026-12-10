@@ -1,8 +1,8 @@
 {
     "name": "pedro-eugelmi/bagisto-mercadopago-pix",
-    "description": "Mercado Pago Pix payments for Bagisto, confirmed server-side.",
+    "description": "Mercado Pago Pix and card payments for Bagisto, confirmed server-side.",
     "type": "library",
-    "keywords": ["bagisto", "mercadopago", "mercado-pago", "pix", "laravel", "payment"],
+    "keywords": ["bagisto", "mercadopago", "mercado-pago", "pix", "credit-card", "laravel", "payment"],
     "require": {
         "php": "^8.4"
     },
