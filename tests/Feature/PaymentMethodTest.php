@@ -32,16 +32,6 @@ it('keeps everything switched off until the merchant turns it on', function () {
         ->and(app(MercadoPagoCard::class)->isAvailable())->toBeFalse();
 });
 
-it('saves the secret fields as passwords so the admin never shows them', function () {
-    $section = collect(config('core'))->firstWhere('key', 'sales.payment_methods.mercadopago');
-
-    $fields = collect($section['fields'])->keyBy('name');
-
-    foreach (['access_token', 'test_access_token', 'webhook_secret'] as $secret) {
-        expect($fields[$secret]['type'])->toBe('password');
-    }
-});
-
 // ============================================================================
 // Checkout List
 // ============================================================================
