@@ -64,6 +64,17 @@ class MercadoPagoClient
     }
 
     /**
+     * The Mercado Pago account an access token belongs to.
+     */
+    public function getAccount(string $accessToken): array
+    {
+        return $this->request($accessToken)
+            ->get('/users/me')
+            ->throw()
+            ->json() ?? [];
+    }
+
+    /**
      * A request authenticated with the given token.
      */
     protected function request(string $accessToken): PendingRequest

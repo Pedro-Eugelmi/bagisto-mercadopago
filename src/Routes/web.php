@@ -1,8 +1,14 @@
 <?php
 
+use BagistoMercadoPagoPix\Http\Controllers\Admin\CredentialsController;
 use BagistoMercadoPagoPix\Http\Controllers\CheckoutController;
 use BagistoMercadoPagoPix\Http\Controllers\WebhookController;
 use Illuminate\Support\Facades\Route;
+
+Route::middleware(['web', 'admin', 'throttle:10,1'])
+    ->prefix(config('app.admin_url').'/mercadopago')
+    ->post('credentials/test', [CredentialsController::class, 'test'])
+    ->name('admin.mercadopago.credentials.test');
 
 Route::prefix('mercadopago')->group(function () {
     Route::middleware(['web', 'shop'])->controller(CheckoutController::class)->group(function () {
