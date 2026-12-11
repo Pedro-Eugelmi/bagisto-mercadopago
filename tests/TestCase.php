@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase as BagistoTestCase;
 use Webkul\Admin\Tests\Concerns\AdminTestBench;
+use Webkul\Core\Models\CoreConfig;
 use Webkul\Payment\Tests\Concerns\ProvidePaymentHelpers;
 
 abstract class TestCase extends BagistoTestCase
@@ -66,6 +67,16 @@ abstract class TestCase extends BagistoTestCase
     public function fakeMercadoPago(): FakeMercadoPago
     {
         return (new FakeMercadoPago)->install();
+    }
+
+    /**
+     * Start every test with no Mercado Pago settings, whatever the install's database holds; the test's transaction puts them back.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        CoreConfig::query()->where('code', 'like', 'sales.payment_methods.mercadopago%')->delete();
     }
 
     /**
