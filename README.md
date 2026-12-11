@@ -4,7 +4,7 @@ An unofficial Mercado Pago module for Bagisto 2.5, built for Brazilian stores: *
 
 An order is marked as paid only after the store's server confirms the payment with Mercado Pago, never because the customer's browser says so.
 
-> **Status:** Pix and cards are implemented and covered by 100 automated tests against a simulated Mercado Pago. They have **not yet been tested against Mercado Pago's real sandbox**. Do not use them with real payments yet.
+> **Status:** Pix and cards are implemented and covered by 121 automated tests against a simulated Mercado Pago. They have **not yet been tested against Mercado Pago's real sandbox**. Do not use them with real payments yet.
 
 ## How it works
 
@@ -80,13 +80,14 @@ In the admin, open **Configuration → Sales → Payment Methods → Mercado Pag
 | Field | What goes there |
 |---|---|
 | Status | Switches Mercado Pago on; off by default |
-| Test mode | Uses the test credentials; no real money moves |
-| Production public key and access token | Your Mercado Pago application's production credentials |
-| Test public key and access token | Its test credentials |
-| Webhook secret signature | From the Webhooks section of your Mercado Pago application |
+| Mode | Two cards: **Test** (fake payments, test credentials) or **Live** (real money). Only the chosen mode's keys are shown |
+| Public key and access token | Side by side, for the chosen mode. A saved access token is never shown on the page; leave the field empty to keep it |
+| Webhook secret signature | From the Webhooks section of your Mercado Pago application; kept hidden like the access token |
 | Accept Pix | Then the name and description shown at checkout, and the code lifetime (30 minutes to 7 days, default 1 hour) |
 | Accept credit and debit cards | Then the name and description shown at checkout, the maximum installments (default single payment) and whether debit cards are taken. Cards also need the public key |
 | Sort order | Mercado Pago's place at checkout; Pix is listed first, cards right after |
+
+**Test credentials** asks Mercado Pago which account the access token opens, without saving anything: it says whether the token is valid, refuses an account outside Brazil and warns when a test account is used in Live mode. Empty fields are tested with the saved keys. The public key's format is checked only, because Mercado Pago confirms it on the first card payment.
 
 At checkout Pix and cards still appear as two separate options.
 
@@ -109,7 +110,7 @@ They cover, among others:
 
 - Pix: creating the charge from the order total, an approved payment, the same notice sent three times, forged notices, a wrong amount, reference or currency, expired codes, a payment arriving after cancellation, Mercado Pago being unreachable, the e-mail, the scheduled check.
 - Cards: approved, declined then retried with new keys, rejected, Mercado Pago failing, held for review then approved, an amount sent by the browser being ignored, raw card data never forwarded, installments and card types outside the settings refused without calling Mercado Pago, a paid order never charged twice, abandoned orders canceled, the access token never on the page.
-- Admin: canceling cancels at Mercado Pago, a paid order is invoiced instead of canceled, cancellation refused when Mercado Pago is unreachable, full and partial refunds, a refund Mercado Pago refuses leaves no refund in the store, a refund larger than the payment refused.
+- Admin: the credentials test (valid, refused and unreachable tokens, saved keys of each mode, accounts outside Brazil, test accounts in Live mode, public key format, only for admins allowed to change the configuration), saved secrets never on the page and kept when saved empty; canceling cancels at Mercado Pago, a paid order is invoiced instead of canceled, cancellation refused when Mercado Pago is unreachable, full and partial refunds, a refund Mercado Pago refuses leaves no refund in the store, a refund larger than the payment refused.
 
 Not tested yet: Mercado Pago's real sandbox, the card form in a real browser (its JavaScript has never run), real e-mail delivery. No outside security review has been done.
 
